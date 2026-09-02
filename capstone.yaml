@@ -1,0 +1,31 @@
+run: npm start
+seed: npm run seed
+test: npm test
+base_url: http://localhost:3000
+endpoints:
+  - method: GET
+    path: /health
+  - method: POST
+    path: /auth/register
+  - method: POST
+    path: /auth/login
+  - method: POST
+    path: /widgets
+  - method: GET
+    path: /widgets
+  - method: GET
+    path: /widgets/:id
+  - method: PATCH
+    path: /widgets/:id
+  - method: DELETE
+    path: /widgets/:id
+  - method: GET
+    path: /widgets/:id/config
+  - method: GET
+    path: /widget.v1.js
+  - method: POST
+    path: /submissions
+  - method: GET
+    path: /dashboard/stats
+  - method: GET
+    path: /dashboard/submissions

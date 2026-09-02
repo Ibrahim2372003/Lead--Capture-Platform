@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Acme Co. — a customer's website (this is NOT part of the platform)</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 60px auto; color: #222; }
+    .note { background: #fffbe6; border: 1px solid #f0d000; border-radius: 6px; padding: 12px 16px; font-size: 14px; }
+    code { background: #f4f4f4; padding: 2px 5px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <h1>Welcome to Acme Co.</h1>
+  <p>This is a stand-in for a completely unrelated website — imagine it's served from
+     <code>https://acme-co.example</code>, a different origin than the lead-capture
+     platform's API. The widget below is embedded with a single script tag; everything
+     it does (fetching its config, submitting the form) is a cross-origin request,
+     which only works because the API's CORS headers explicitly allow it.</p>
+
+  <p class="note">
+    To actually try this: run the platform (<code>npm start</code> after
+    <code>npm run seed</code>), then open this file directly from disk
+    (<code>file://</code>) or serve it on any port other than 3000 — either way its
+    origin differs from <code>http://localhost:3000</code>, which is the whole point.
+  </p>
+
+  <h2>Our newsletter</h2>
+
+  <!-- The entire integration, from the customer's point of view: one line. -->
+  <script src="http://localhost:3000/widget.v1.js?id=2"></script>
+
+</body>
+</html>
