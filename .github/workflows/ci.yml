@@ -1,0 +1,34 @@
+# Runs the test suite on every push to main and every pull request.
+#
+# The suite needs nothing beyond Node: SQLite is built in (`node:sqlite`,
+# unflagged from Node 22.13) and the tests use their own in-memory database, so
+# there is no service container and no secret to configure here.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # `node:sqlite` is only available unflagged from 22.13.
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
