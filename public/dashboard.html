@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — Lead Capture Platform</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5fd8'/%3E%3Cpath d='M8 22V10h3l5 8 5-8h3v12h-3v-7l-4 6h-2l-4-6v7z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-in">
+      <a class="brand" href="/">Lead Capture<span>.</span></a>
+      <nav class="nav">
+        <a href="/">Home</a>
+        <a href="/health" class="secondary">API health</a>
+        <a href="https://github.com/Ibrahim2372003/Lead--Capture-Platform" rel="noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- signed out -->
+    <section class="login-wrap" id="login-view" hidden>
+      <div class="card login-card">
+        <h1 class="card-title" style="font-size:20px">Sign in</h1>
+        <p class="card-sub">Use the demo account below, or any account you registered through the API.</p>
+        <p class="form-error" id="login-error" hidden></p>
+        <form id="login-form">
+          <label class="field"><span>Email</span><input type="email" id="email" value="demo@example.com" autocomplete="username" required></label>
+          <label class="field"><span>Password</span><input type="password" id="password" value="password123" autocomplete="current-password" required></label>
+          <button class="btn" type="submit" style="width:100%">Sign in</button>
+        </form>
+        <p class="fine" style="margin-top:14px">
+          Seeded demo account: <code>demo@example.com</code> / <code>password123</code>
+        </p>
+      </div>
+    </section>
+
+    <!-- signed in -->
+    <section id="app-view" hidden>
+      <div class="wrap page-head">
+        <div>
+          <h1>Leads</h1>
+          <p id="account-line">Signed in</p>
+        </div>
+        <div class="actions">
+          <button class="btn btn-ghost btn-sm" id="refresh">Refresh</button>
+          <button class="btn btn-ghost btn-sm" id="sign-out">Sign out</button>
+        </div>
+      </div>
+
+      <div class="wrap">
+        <p class="banner" id="demo-banner" hidden>
+          You are looking at the seeded demo tenant. Leads you submit through the widget on the
+          <a href="/">home page</a> appear here immediately.
+        </p>
+
+        <div class="stat-grid" style="margin-top:18px">
+          <div class="stat"><div class="k">Leads captured</div><div class="v" id="stat-total">–</div></div>
+          <div class="stat"><div class="k">Widgets</div><div class="v" id="stat-widgets">–</div></div>
+          <div class="stat"><div class="k">Countries</div><div class="v" id="stat-countries">–</div></div>
+          <div class="stat"><div class="k">Last 7 days</div><div class="v" id="stat-week">–</div></div>
+        </div>
+
+        <div class="panel-grid">
+          <div class="panel">
+            <h3>Leads per widget</h3>
+            <div class="bars" id="by-widget"><p class="empty">No data yet.</p></div>
+          </div>
+          <div class="panel">
+            <h3>Leads per country</h3>
+            <div class="bars" id="by-country"><p class="empty">No data yet.</p></div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-bottom:16px">
+          <h3>Last 7 days</h3>
+          <div class="bars" id="by-day"><p class="empty">No data yet.</p></div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Your widget</h2>
+          <p class="card-sub">Paste this one line into any page you own. This is the same tag the home page uses.</p>
+          <div id="widgets"></div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="toolbar">
+            <h2 class="card-title" style="margin:0 12px 0 0">Captured leads</h2>
+            <select id="widget-filter" aria-label="Filter by widget">
+              <option value="">All widgets</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>#</th><th>Lead</th><th>Widget</th><th>Location</th><th>Status</th><th>Received</th></tr>
+              </thead>
+              <tbody id="leads-body"></tbody>
+            </table>
+          </div>
+          <p class="empty" id="leads-empty" hidden>No leads yet. Submit the widget on the <a href="/">home page</a> and refresh.</p>
+        </div>
+
+        <p class="fine" style="margin:18px 0 40px">
+          Spam rows are stored but excluded from every number above. Times are shown in your local timezone.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { escapeHtml, formatDate, describeData, scalePercent, formatDayLabel } from "/app.js";
+
+    const DEMO = { email: "demo@example.com", password: "password123" };
+    const TOKEN_KEY = "lead-capture-token";
+    const $ = (id) => document.getElementById(id);
+
+    const state = { token: sessionStorage.getItem(TOKEN_KEY) || "", widgets: [], leads: [], filter: "" };
+
+    async function api(path, options = {}) {
+      const headers = { ...(options.body ? { "Content-Type": "application/json" } : {}) };
+      if (state.token) headers.Authorization = `Bearer ${state.token}`;
+      const res = await fetch(path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        const error = new Error((body && body.message) || `Request failed (HTTP ${res.status})`);
+        error.status = res.status;
+        throw error;
+      }
+      return body;
+    }
+
+    async function signIn(email, password) {
+      const res = await fetch("/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error((body && body.message) || `Sign in failed (HTTP ${res.status})`);
+      state.token = body.token;
+      sessionStorage.setItem(TOKEN_KEY, body.token);
+      return body;
+    }
+
+    function showLogin(message) {
+      $("app-view").hidden = true;
+      $("login-view").hidden = false;
+      const box = $("login-error");
+      box.hidden = !message;
+      box.textContent = message || "";
+    }
+
+    async function showApp(accountEmail) {
+      $("login-view").hidden = true;
+      $("app-view").hidden = false;
+      $("account-line").textContent = `Signed in as ${accountEmail || DEMO.email}`;
+      $("demo-banner").hidden = accountEmail !== DEMO.email;
+      await refresh();
+    }
+
+    function bars(container, rows, labelKey, valueKey) {
+      if (!rows.length) {
+        container.innerHTML = '<p class="empty">No data yet.</p>';
+        return;
+      }
+      const max = Math.max(...rows.map((r) => Number(r[valueKey]) || 0));
+      container.innerHTML = rows
+        .map(
+          (row) => `<div class="bar-row">
+            <span title="${escapeHtml(row[labelKey] ?? "unknown")}">${escapeHtml(row[labelKey] ?? "unknown")}</span>
+            <span class="bar-track"><span class="bar-fill" style="width:${scalePercent(row[valueKey], max)}%"></span></span>
+            <span class="bar-n">${escapeHtml(row[valueKey])}</span>
+          </div>`
+        )
+        .join("");
+    }
+
+    function renderWidgets() {
+      const box = $("widgets");
+      if (!state.widgets.length) {
+        box.innerHTML = '<p class="empty">No widgets yet.</p>';
+        return;
+      }
+      box.innerHTML = state.widgets
+        .map(
+          (widget) => `<div style="margin-bottom:14px">
+            <p style="margin:0 0 6px"><b>${escapeHtml(widget.title)}</b>
+              <span class="fine">· ${escapeHtml(widget.type)} · ${escapeHtml(widget.fields.length)} field(s)</span></p>
+            <div class="snippet">
+              <code>${escapeHtml(widget.embedSnippet)}</code>
+              <button class="btn btn-ghost btn-sm" data-copy="${escapeHtml(widget.embedSnippet)}">Copy</button>
+            </div>
+          </div>`
+        )
+        .join("");
+
+      box.querySelectorAll("[data-copy]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(button.dataset.copy);
+            button.textContent = "Copied";
+            setTimeout(() => { button.textContent = "Copy"; }, 1500);
+          } catch {
+            button.textContent = "Select it";
+          }
+        });
+      });
+    }
+
+    function renderLeads() {
+      const widgetNames = new Map(state.widgets.map((w) => [String(w.id), w.title]));
+      const body = $("leads-body");
+      const empty = $("leads-empty");
+
+      if (!state.leads.length) {
+        body.innerHTML = "";
+        empty.hidden = false;
+        return;
+      }
+      empty.hidden = true;
+      body.innerHTML = state.leads
+        .map(
+          (lead) => `<tr>
+            <td>${escapeHtml(lead.id)}</td>
+            <td class="wrap-cell">${escapeHtml(describeData(lead.data))}</td>
+            <td>${escapeHtml(widgetNames.get(String(lead.widgetId)) || `#${lead.widgetId}`)}</td>
+            <td>${escapeHtml([lead.city, lead.country].filter(Boolean).join(", ") || "unknown")}</td>
+            <td><span class="pill ${lead.status === "spam" ? "pill-spam" : "pill-ok"}">${escapeHtml(lead.status)}</span></td>
+            <td>${escapeHtml(formatDate(lead.createdAt))}</td>
+          </tr>`
+        )
+        .join("");
+    }
+
+    function renderFilter() {
+      const select = $("widget-filter");
+      const current = state.filter;
+      select.innerHTML = '<option value="">All widgets</option>' +
+        state.widgets.map((w) => `<option value="${escapeHtml(w.id)}">${escapeHtml(w.title)}</option>`).join("");
+      select.value = current;
+    }
+
+    async function refresh() {
+      const [stats, widgets, leads] = await Promise.all([
+        api("/dashboard/stats"),
+        api("/widgets"),
+        api(`/dashboard/submissions?limit=50${state.filter ? `&widgetId=${encodeURIComponent(state.filter)}` : ""}`),
+      ]);
+
+      state.widgets = widgets;
+      state.leads = leads;
+
+      $("stat-total").textContent = stats.totalSubmissions;
+      $("stat-widgets").textContent = widgets.length;
+      $("stat-countries").textContent = stats.byCountry.length;
+      $("stat-week").textContent = stats.last7Days.reduce((sum, day) => sum + Number(day.count || 0), 0);
+
+      bars($("by-widget"), stats.byWidget.filter((row) => Number(row.count) > 0), "title", "count");
+      bars($("by-country"), stats.byCountry, "country", "count");
+      bars($("by-day"), stats.last7Days.map((day) => ({ ...day, label: formatDayLabel(day.day) })), "label", "count");
+
+      renderWidgets();
+      renderFilter();
+      renderLeads();
+    }
+
+    $("login-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        const email = $("email").value.trim();
+        await signIn(email, $("password").value);
+        await showApp(email);
+      } catch (err) {
+        showLogin(err.message);
+      }
+    });
+
+    $("refresh").addEventListener("click", () => {
+      refresh().catch((err) => showLogin(err.message));
+    });
+
+    $("sign-out").addEventListener("click", () => {
+      state.token = "";
+      sessionStorage.removeItem(TOKEN_KEY);
+      showLogin("");
+    });
+
+    $("widget-filter").addEventListener("change", (event) => {
+      state.filter = event.target.value;
+      refresh().catch((err) => showLogin(err.message));
+    });
+
+    // A visitor should see real leads without typing anything: the demo
+    // credentials are printed on the home page, so the dashboard signs in
+    // with them on load. A failed login (database not seeded, say) falls
+    // back to the form with the reason.
+    (async () => {
+      try {
+        if (!state.token) await signIn(DEMO.email, DEMO.password);
+        await showApp(DEMO.email);
+      } catch (err) {
+        showLogin(err.message);
+      }
+    })();
+  </script>
+</body>
+</html>
