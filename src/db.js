@@ -4,7 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DEFAULT_DB_PATH = path.join(__dirname, "..", "lead_capture.db");
+// Where the SQLite file lives. A host with an ephemeral disk (Render's free
+// tier, a container, a CI runner) can point DB_PATH at whatever path it does
+// let the process write to; the default keeps it beside the source.
+const DEFAULT_DB_PATH = process.env.DB_PATH || path.join(__dirname, "..", "lead_capture.db");
 const MIGRATION_PATH = path.join(__dirname, "migrations", "001_init.sql");
 
 /**
