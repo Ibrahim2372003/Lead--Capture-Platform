@@ -4,10 +4,13 @@ import { enrichIp } from "../lib/geo.js";
 import { enqueueJob } from "../lib/jobs.js";
 
 function getClientIp(req) {
-  // Real deployments sit behind a proxy/load balancer — trust
-  // X-Forwarded-For only because this is a single-hop local dev setup;
-  // a real production version needs `app.set("trust proxy", ...)`
-  // configured to the actual number of trusted hops, not a blind read.
+  // `req.ip` already honours the `trust proxy` setting (see
+  // src/server.js): behind one proxy it is the address that proxy saw,
+  // so a client cannot spoof it by sending its own X-Forwarded-For.
+  // Reading the raw header and taking its FIRST entry (the old code)
+  // did exactly that — the first entry is whatever the caller typed.
+  if (req.ip) return req.ip.replace(/^::ffff:/, "");
+
   const forwarded = req.headers["x-forwarded-for"];
   if (forwarded) return forwarded.split(",")[0].trim();
   return req.socket.remoteAddress;
