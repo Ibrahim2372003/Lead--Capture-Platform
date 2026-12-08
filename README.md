@@ -10,6 +10,11 @@ geo data from a fallback provider chain, checked for spam via a
 honeypot, rate-limited against abuse, and (asynchronously, off the
 request path) queued for a notification.
 
+**Live demo:** <https://lead-capture-platform-exyn.onrender.com>. The landing page has a
+real widget on it: submit it and the lead appears in the dashboard at `/dashboard.html`,
+which signs itself in as the seeded demo tenant. Nothing to install, nothing to sign up
+for. On the free plan the first request can take about 15 s while the instance wakes.
+
 ## Key features
 
 - **Multi-tenant auth** — JWT-based, bcrypt-hashed passwords, every
@@ -54,8 +59,11 @@ npm install
 
 ## Environment variables
 
-Copy `.env.example` to `.env` (or just export these — the app has
-sane defaults for local dev even with none set):
+The app reads the process environment, and it has sane defaults for local
+development, so it runs with none of these set. `.env.example` documents
+every variable, but the app does not load a `.env` file by itself: either
+export the values, or start it with Node's own flag:
+`node --env-file=.env src/server.js`.
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
@@ -136,7 +144,8 @@ npm test
 73 tests, real SQLite (in-memory per test file), real HTTP requests
 against real Express app instances (`node:test` + native `fetch`, no
 mocking framework) — see BUILDLOG.md for what each stage's tests
-actually caught.
+actually caught. CI runs the same command on every push and pull request
+(`.github/workflows/ci.yml`).
 
 ## Live-verification probes (manual, against a real running server)
 
@@ -262,7 +271,7 @@ public/index.html          the landing page, with a real widget on it
 public/dashboard.html      the demo dashboard (logs in as the demo tenant)
 public/app.js, styles.css    shared client helpers and the stylesheet
 test-site/index.html      a stand-in "customer website," different origin
-test/                     55 tests
+test/                     73 tests
 seed.js                   demo data (idempotent)
 DESIGN.md / BUILDLOG.md / EVIDENCE.md / capstone.yaml
 ```
