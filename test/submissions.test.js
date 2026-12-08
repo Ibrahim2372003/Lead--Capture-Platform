@@ -194,3 +194,39 @@ test("PROBE 2: malformed JSON syntax gets a clean JSON 400, not an HTML error pa
   assert.equal(res.status, 400);
   assert.equal(res.body.error, "invalid_json");
 });
+
+test("REGRESSION: behind one proxy, each visitor gets its own rate-limit bucket (trust proxy)", async () => {
+  const { app } = freshApp();
+  const { widgetId } = await setupTenantAndWidget(app);
+
+  // Six different visitors, six different IPs, all arriving through the
+  // proxy — none of them should be throttled. Before `trust proxy`, all
+  // six shared the proxy's single bucket (default 5/10s) and the sixth
+  // got a 429 even though it was a first-time visitor.
+  const statuses = [];
+  for (let i = 1; i <= 6; i += 1) {
+    const res = await request(app, "POST", "/submissions", {
+      body: { widgetId, data: { email: `lead${i}@example.com` }, _hp: "" },
+      headers: { "X-Forwarded-For": `41.33.2.${i}` },
+    });
+    statuses.push(res.status);
+  }
+
+  assert.deepEqual(statuses, [201, 201, 201, 201, 201, 201]);
+});
+
+test("a spoofed first X-Forwarded-For entry does not change the recorded client IP", async () => {
+  const { app, db } = freshApp();
+  const { widgetId } = await setupTenantAndWidget(app);
+
+  // The proxy appends the address it actually saw; a client that sets its
+  // own header only prepends to the list. Taking the FIRST entry (the old
+  // getClientIp) meant recording whatever the caller claimed.
+  await request(app, "POST", "/submissions", {
+    body: { widgetId, data: { email: "spoof@example.com" }, _hp: "" },
+    headers: { "X-Forwarded-For": "1.2.3.4, 41.33.9.9" },
+  });
+
+  const row = db.prepare("SELECT ip FROM submissions WHERE data_json LIKE '%spoof%'").get();
+  assert.equal(row.ip, "41.33.9.9");
+});

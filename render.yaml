@@ -1,0 +1,29 @@
+# Render Blueprint for the Lead Capture Platform.
+#
+# This app cannot run on a serverless platform: it keeps SQLite beside its own
+# source (src/db.js) and runs a background worker on its own timer
+# (src/lib/jobs.js). A plain Node web service on Render's free plan gives it
+# both, with no card and no paid plan.
+#
+# Free instances have an ephemeral disk, so the start command seeds the demo
+# data on boot — but only into a database that has never been seeded, so a
+# visitor's leads survive as long as the instance is up.
+services:
+  - type: web
+    name: lead-capture-platform
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm run seed-if-empty && npm start
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # Signs auth tokens. Render generates a random 256-bit value; the
+      # default in the source is a public example string and must not be used
+      # on a public deployment.
+      - key: JWT_SECRET
+        generateValue: true
+      # node:sqlite is only available unflagged from Node 22.13.
+      - key: NODE_VERSION
+        value: 22.23.5

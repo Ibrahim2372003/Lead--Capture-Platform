@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lead Capture Platform — capture leads on any site with one line of code</title>
+  <meta name="description" content="An embeddable lead-capture widget and API: one script tag, a real form, validated and geo-enriched leads, and a dashboard.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5fd8'/%3E%3Cpath d='M8 22V10h3l5 8 5-8h3v12h-3v-7l-4 6h-2l-4-6v7z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-in">
+      <a class="brand" href="/">Lead Capture<span>.</span></a>
+      <nav class="nav">
+        <a href="/dashboard.html">Dashboard</a>
+        <a href="#how" class="secondary">How it works</a>
+        <a href="/health" class="secondary">API health</a>
+        <a href="https://github.com/Ibrahim2372003/Lead--Capture-Platform" rel="noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero wrap">
+      <p class="eyebrow">FlyRank Backend Track · Live Capstone</p>
+      <h1>Capture leads on any website with one line of code.</h1>
+      <p class="lede">
+        Paste a script tag into a page you own. A form appears, the visitor fills it in, and the lead
+        lands in your dashboard — validated, spam-checked, geo-enriched, and queued for a notification
+        without making the visitor wait for any of it.
+      </p>
+      <div class="cta-row">
+        <a class="btn" href="#demo">Try the live widget</a>
+        <a class="btn btn-ghost" href="/dashboard.html">Open the dashboard</a>
+      </div>
+      <p class="fine" style="margin-top:14px">
+        Demo account <code>demo@example.com</code> / <code>password123</code> — no signup, the dashboard
+        signs itself in.
+      </p>
+    </section>
+
+    <section id="demo" class="wrap section">
+      <div class="two-col">
+        <div class="card">
+          <h2 class="card-title">The widget, running on this page</h2>
+          <p class="card-sub">
+            Not a screenshot. This form is rendered by <code>/widget.v1.js</code>, the same bundle a
+            customer site loads, and submitting it writes a real row into the database.
+          </p>
+
+          <div class="embed-slot">
+            <script src="/widget.v1.js?id=1"></script>
+          </div>
+
+          <p class="notice" id="embed-notice" hidden>
+            The demo widget could not load. The database has probably not been seeded yet — run
+            <code>npm run seed</code> and reload.
+          </p>
+
+          <p class="fine">
+            Submit it, then <a href="/dashboard.html">open the dashboard</a> — your lead is at the top
+            of the list.
+          </p>
+        </div>
+
+        <div>
+          <h2 class="card-title">The entire integration</h2>
+          <pre class="code"><code>&lt;script src="https://your-app.onrender.com/widget.v1.js?id=1"&gt;&lt;/script&gt;</code></pre>
+          <p class="muted" style="margin-top:0">
+            The bundle reads its own <code>src</code>, so the config fetch and the submission both
+            resolve against the API's origin. Nothing to configure, no build step, and the version is
+            in the URL so a cached bundle never has to be invalidated.
+          </p>
+          <p class="muted">
+            The widget renders inline, but the same bundle serves the <code>popover</code> and
+            <code>cta</code> widget types.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="how" class="wrap section">
+      <h2>What happens between submit and dashboard</h2>
+      <div class="card">
+        <ol class="steps">
+          <li><span class="n">1</span><div><b>Validate</b> The submission is checked against a zod schema before it touches the database. Malformed or oversized payloads get a clean 4xx JSON body, never an HTML stack trace.</div></li>
+          <li><span class="n">2</span><div><b>Honeypot</b> A visually hidden field catches bots. A filled honeypot is stored as spam and answered with the same 201 a real submission gets, so a bot learns nothing.</div></li>
+          <li><span class="n">3</span><div><b>Geo enrich</b> The visitor's IP goes through two free providers in order, falling back cleanly to "unknown location" when both are down. Spam skips this step entirely.</div></li>
+          <li><span class="n">4</span><div><b>Store, then queue</b> One insert, one job enqueued, and the 201 leaves before the notification job ever runs. The worker picks it up on its own schedule, with exponential backoff and a failure alert after the last retry.</div></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="wrap section">
+      <h2>What is actually behind it</h2>
+      <div class="feature-grid">
+        <div class="feature"><b>Multi-tenant by SQL</b><p>Every widget, submission and dashboard query filters on <code>tenant_id</code> inside the query itself. A cross-tenant id returns the same 404 a nonexistent one does, so ids cannot be probed.</p></div>
+        <div class="feature"><b>JWT + bcrypt</b><p>bcrypt-hashed passwords, short-lived JWTs, and one <code>requireAuth</code> middleware in front of every authenticated route.</p></div>
+        <div class="feature"><b>Rate limited twice</b><p>A per-IP limiter and a per-widget limiter, because a flood from one IP and a distributed flood against one widget are different attacks.</p></div>
+        <div class="feature"><b>Real background jobs</b><p>A database-backed queue, a worker that never lets two ticks overlap, exponential backoff, and a structured alert when retries run out. No external queue service.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site">
+    <div class="wrap">
+      <span>Lead Capture Platform · Node.js, Express, SQLite · demo data resets on restart</span>
+      <span>
+        <a href="/dashboard.html">Dashboard</a> ·
+        <a href="/health">Health</a> ·
+        <a href="https://github.com/Ibrahim2372003/Lead--Capture-Platform" rel="noreferrer">Source</a>
+      </span>
+    </div>
+  </footer>
+
+  <script>
+    // The widget bundle renders nothing and only logs to the console when
+    // its config 404s, which looks like a broken page to a visitor. Say so
+    // in plain words instead.
+    fetch("/widgets/1/config").then(function (res) {
+      if (!res.ok) document.getElementById("embed-notice").hidden = false;
+    }).catch(function () {
+      document.getElementById("embed-notice").hidden = false;
+    });
+  </script>
+</body>
+</html>

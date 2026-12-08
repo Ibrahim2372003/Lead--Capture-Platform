@@ -133,3 +133,27 @@ test("DELETE /widgets/:id: the owner can delete their own widget", async () => {
   assert.equal(res.status, 204);
   assert.equal(db.prepare("SELECT id FROM widgets WHERE id = ?").get(created.body.id), undefined);
 });
+
+test("POST /widgets: the embed snippet is absolute, so it works pasted on another site", async () => {
+  const { app } = freshApp();
+  const { token } = await registerTenant(app, "owner@example.com");
+  const res = await request(app, "POST", "/widgets", { body: SAMPLE_WIDGET, headers: authHeader(token) });
+  // A root-relative "/widget.v1.js?id=1" resolves against the CUSTOMER's
+  // domain once pasted there, and 404s — the one line this product hands
+  // out would never work off-origin.
+  assert.match(res.body.embedSnippet, /^<script src="http:\/\/localhost:\d+\/widget\.v1\.js\?id=\d+"><\/script>$/);
+});
+
+test("REGRESSION: DELETE a widget that has leads deletes its leads instead of 500ing on the foreign key", async () => {
+  const { app, db } = freshApp();
+  const { token } = await registerTenant(app, "owner@example.com");
+  const created = await request(app, "POST", "/widgets", { body: SAMPLE_WIDGET, headers: authHeader(token) });
+
+  const lead = await request(app, "POST", "/submissions", { body: { widgetId: created.body.id, data: { email: "lead@example.com" }, _hp: "" } });
+  assert.equal(lead.status, 201);
+
+  const res = await request(app, "DELETE", `/widgets/${created.body.id}`, { headers: authHeader(token) });
+  assert.equal(res.status, 204);
+  assert.equal(db.prepare("SELECT id FROM widgets WHERE id = ?").get(created.body.id), undefined);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM submissions WHERE widget_id = ?").get(created.body.id).n, 0);
+});

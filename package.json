@@ -8,10 +8,11 @@
     "start": "node src/server.js",
     "dev": "node src/server.js",
     "seed": "node seed.js",
+    "seed-if-empty": "node seed.js --if-empty",
     "test": "node --test test/*.test.js"
   },
   "engines": {
-    "node": ">=22.5.0"
+    "node": ">=22.13.0"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
