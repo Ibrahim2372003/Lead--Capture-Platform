@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
-import { pathToFileURL } from "node:url";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { openDb } from "./db.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { createWidgetsRouter } from "./routes/widgets.js";
@@ -16,6 +17,9 @@ import { registerHandler, startWorker } from "./lib/jobs.js";
 // preflight for a request from an arbitrary customer site.
 const PUBLIC_CORS = cors({ origin: true, methods: ["GET", "POST", "OPTIONS"] });
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, "..", "public");
+
 /**
  * `db` and `geoProviders` are both injected — a test builds its own
  * in-memory db and can swap in mock geo providers, exactly the
@@ -26,6 +30,17 @@ const PUBLIC_CORS = cors({ origin: true, methods: ["GET", "POST", "OPTIONS"] });
 export function createApp({ db, jwtSecret = process.env.JWT_SECRET ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiYWRtaW4iOnRydWUsImlhdCI6MTUxNjIzOTAyMn0.KMUFsIDTnFmyG3nMiGM6H9FNFUROf3wh7SmqJp-QV30"
 , geoProviders = {} }) {
   const app = express();
+
+  // Exactly one proxy (Vercel, Render, Fly, any load balancer) sits in
+  // front of this app in a real deployment, so `req.ip` should come from
+  // the X-Forwarded-For entry that proxy appended, not from the socket.
+  // Without this, express-rate-limit keys every visitor to the proxy's
+  // own address — one shared 5-per-10s bucket for the whole site — and
+  // logs an ERR_ERL_UNEXPECTED_X_FORWARDED_FOR validation error on every
+  // request. `1` (not `true`) trusts only the first hop, so a client
+  // cannot spoof its own IP by sending X-Forwarded-For itself.
+  app.set("trust proxy", 1);
+
   app.use(express.json({ limit: "100kb" }));
 
   // Body-parser errors (malformed JSON, or a payload over the 100kb
@@ -60,6 +75,14 @@ export function createApp({ db, jwtSecret = process.env.JWT_SECRET ?? "eyJhbGciO
   // returning 401 for a route that's supposed to need no auth at all.
   app.use(PUBLIC_CORS, createDeliveryRouter({ db }));
 
+  // The demo pages: a landing page that explains the product and embeds a
+  // real widget, and a dashboard that signs in with the seeded demo account.
+  // Plain HTML/CSS/JS, no build step, served from the same app so the API
+  // and the pages can never be on different origins. Mounted after the
+  // delivery router so /widget.v1.js keeps its own immutable cache header,
+  // and before the API routers so `/` is the landing page.
+  app.use(express.static(PUBLIC_DIR));
+
   app.use("/widgets", createWidgetsRouter({ db, jwtSecret }));
   app.use("/dashboard", createDashboardRouter({ db, jwtSecret }));
 
@@ -73,6 +96,14 @@ export function createApp({ db, jwtSecret = process.env.JWT_SECRET ?? "eyJhbGciO
     createIpRateLimiter(),
     createWidgetRateLimiter(),
     createSubmissionsRouter({ db, geoProviders })
+  );
+
+  // Unknown routes get the same JSON shape as every other API response —
+  // Express's built-in 404 is an HTML page, which contradicts the "every
+  // response from this API is JSON" rule the rest of this file enforces
+  // (and looks broken to anyone poking at the deployment).
+  app.use((req, res) =>
+    res.status(404).json({ error: "not_found", message: `No route for ${req.method} ${req.path}.` })
   );
 
   // Final catch-all: any error that reaches this point is genuinely
@@ -113,7 +144,16 @@ function registerNotificationHandler(db) {
 // clean. pathToFileURL() does the same OS-aware conversion Node uses
 // internally for import.meta.url, so the comparison is correct on
 // every platform, not just the one this was tested on.
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// `process.argv[1]` is undefined whenever this module is imported rather
+// than run as the process entrypoint (`node -e "import(...)"`, a test
+// runner, a serverless platform's own loader). pathToFileURL(undefined)
+// then THROWS at module load — the whole module fails to import, which
+// on a platform that loads this file as its function entrypoint is an
+// immediate 500 on every request, not a quiet no-op. Guarding argv[1]
+// keeps "imported" meaning "just the factory", as intended.
+const isDirectRun = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (isDirectRun) {
   const db = openDb();
   registerNotificationHandler(db);
   const app = createApp({ db });
