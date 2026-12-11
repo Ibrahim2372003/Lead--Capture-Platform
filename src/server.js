@@ -10,6 +10,7 @@ import { createSubmissionsRouter } from "./routes/submissions.js";
 import { createDashboardRouter } from "./routes/dashboard.js";
 import { createIpRateLimiter, createWidgetRateLimiter } from "./lib/rateLimiter.js";
 import { registerHandler, startWorker } from "./lib/jobs.js";
+import { OG_CARD_PNG } from "./og-card.js";
 
 // Fully public, any origin — this is the entire point of an embeddable
 // widget. `origin: true` reflects the caller's Origin header back
@@ -61,6 +62,16 @@ export function createApp({ db, jwtSecret = process.env.JWT_SECRET ?? "eyJhbGciO
   });
 
   app.get("/health", (_req, res) => res.json({ status: "ok" }));
+
+  // The 1200x630 link-preview card (LinkedIn, WhatsApp, Slack, X). It lives in
+  // memory as base64 in src/og-card.js, so it needs no file on disk and no
+  // entry in the static directory. Registered before express.static below.
+  app.get("/og.png", (_req, res) => {
+    res
+      .set("Cache-Control", "public, max-age=31536000, immutable")
+      .type("png")
+      .send(OG_CARD_PNG);
+  });
 
   app.use("/auth", createAuthRouter({ db, jwtSecret }));
 
